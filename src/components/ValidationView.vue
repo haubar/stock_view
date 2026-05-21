@@ -7,7 +7,13 @@
       <select v-model="selectedDate" @change="loadData" class="date-select">
         <option v-for="d in availableDates" :key="d" :value="d">{{ d }}</option>
       </select>
-      <span class="total-hint" v-if="records.length">共 {{ records.length }} 筆</span>
+      <span class="total-hint" v-if="records.length">共 {{ filteredRecords.length }} / {{ records.length }} 筆</span>
+      <input
+        v-model="searchQuery"
+        class="search-input"
+        placeholder="搜股號 / 股名"
+        type="search"
+      />
       <div class="toolbar-spacer" />
       <div class="filter-tabs">
         <button v-for="f in filters" :key="f.value" class="ftab" :class="{ active: activeFilter === f.value }" @click="activeFilter = f.value">
@@ -46,10 +52,18 @@
           <table class="record-table">
             <thead>
               <tr>
-                <th>股號</th>
-                <th>股名</th>
-                <th>收盤</th>
-                <th>漲跌%</th>
+                <th class="sortable" @click="toggleSort('stock_id')">
+                  股號 <span class="sort-icon" :class="{ active: sortKey === 'stock_id' }">{{ sortIcon('stock_id') }}</span>
+                </th>
+                <th class="sortable" @click="toggleSort('stock_name')">
+                  股名 <span class="sort-icon" :class="{ active: sortKey === 'stock_name' }">{{ sortIcon('stock_name') }}</span>
+                </th>
+                <th class="sortable" @click="toggleSort('close_price')">
+                  收盤 <span class="sort-icon" :class="{ active: sortKey === 'close_price' }">{{ sortIcon('close_price') }}</span>
+                </th>
+                <th class="sortable" @click="toggleSort('change_pct')">
+                  漲跌% <span class="sort-icon" :class="{ active: sortKey === 'change_pct' }">{{ sortIcon('change_pct') }}</span>
+                </th>
                 <th>短期</th>
                 <th>中期</th>
                 <th>長期</th>
@@ -72,6 +86,9 @@
                 <td><span class="badge" :class="badgeClass(r.kd_result)">{{ r.kd_result ?? '-' }}</span></td>
                 <td><span class="badge" :class="badgeClass(r.macd_result)">{{ r.macd_result ?? '-' }}</span></td>
                 <td class="comment-cell">{{ r.comment ?? '-' }}</td>
+              </tr>
+              <tr v-if="filteredRecords.length === 0">
+                <td colspan="10" class="no-result">查無符合結果</td>
               </tr>
             </tbody>
           </table>
@@ -98,6 +115,25 @@ const trendChartRef  = ref(null)
 let trendChart       = null
 let roTrend          = null
 
+// ── 搜尋 & 排序 ──
+const searchQuery = ref('')
+const sortKey     = ref('')
+const sortDir     = ref(1) // 1 = asc, -1 = desc
+
+function toggleSort(key) {
+  if (sortKey.value === key) {
+    sortDir.value *= -1
+  } else {
+    sortKey.value = key
+    sortDir.value = 1
+  }
+}
+
+function sortIcon(key) {
+  if (sortKey.value !== key) return '⇅'
+  return sortDir.value === 1 ? '↑' : '↓'
+}
+
 const filters = [
   { label: '全部',     value: 'all'    },
   { label: '全對 ⭕',  value: 'allwin' },
@@ -105,7 +141,7 @@ const filters = [
   { label: '短線準',   value: 'short'  },
 ]
 
-// ── 勝率統計卡片 ──
+// ── 勝率統計卡片（始終用原始 records，不受搜尋/排序影響）──
 const statCards = computed(() => {
   const keys = [
     { key: 'short', label: '短期預測', result: 'short_result' },
@@ -122,13 +158,34 @@ const statCards = computed(() => {
   })
 })
 
-// ── 篩選記錄 ──
+// ── 篩選 + 搜尋 + 排序 ──
 const filteredRecords = computed(() => {
-  const r = records.value
-  if (activeFilter.value === 'all')     return r
-  if (activeFilter.value === 'allwin')  return r.filter(x => isAllWin(x))
-  if (activeFilter.value === 'allfail') return r.filter(x => isAllFail(x))
-  if (activeFilter.value === 'short')   return r.filter(x => x.short_result?.includes('⭕'))
+  let r = records.value
+
+  // 搜尋（股號 or 股名）
+  const q = searchQuery.value.trim().toLowerCase()
+  if (q) {
+    r = r.filter(x =>
+      x.stock_id?.toLowerCase().includes(q) ||
+      x.stock_name?.toLowerCase().includes(q)
+    )
+  }
+
+  // 欄位篩選
+  if (activeFilter.value === 'allwin')       r = r.filter(x => isAllWin(x))
+  else if (activeFilter.value === 'allfail') r = r.filter(x => isAllFail(x))
+  else if (activeFilter.value === 'short')   r = r.filter(x => x.short_result?.includes('⭕'))
+
+  // 排序
+  if (sortKey.value) {
+    r = [...r].sort((a, b) => {
+      const av = a[sortKey.value] ?? ''
+      const bv = b[sortKey.value] ?? ''
+      if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * sortDir.value
+      return String(av).localeCompare(String(bv), 'zh-TW') * sortDir.value
+    })
+  }
+
   return r
 })
 
@@ -224,7 +281,6 @@ async function loadAvailableDates() {
     const raw = await fetchValidationStats()
     trendData.value = raw
 
-    // 取得不重複日期
     const dates = [...new Set(raw.map(r => r.trade_date))].sort((a,b) => b.localeCompare(a))
     availableDates.value = dates
     if (dates.length) {
@@ -232,7 +288,6 @@ async function loadAvailableDates() {
       await loadData()
     }
 
-    // 畫趨勢圖
     const series = buildTrendSeries(raw)
     await new Promise(r => setTimeout(r, 100))
     renderTrendChart(series)
@@ -246,6 +301,10 @@ async function loadData() {
   if (!selectedDate.value) return
   loading.value = true
   error.value = ''
+  // 切換日期時重置搜尋與排序
+  searchQuery.value = ''
+  sortKey.value = ''
+  sortDir.value = 1
   try {
     records.value = await fetchValidationByDate(selectedDate.value)
   } catch (e) {
@@ -273,8 +332,27 @@ onUnmounted(() => {
 .toolbar-label { font-size: 12px; color: var(--text3); letter-spacing: 1px; }
 .date-select { background: var(--bg3); border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 5px 10px; font-size: 13px; font-family: 'JetBrains Mono', monospace; cursor: pointer; outline: none; }
 .date-select:focus { border-color: var(--accent); }
-.total-hint { font-size: 12px; color: var(--text3); }
+.total-hint { font-size: 12px; color: var(--text3); white-space: nowrap; }
 .toolbar-spacer { flex: 1; }
+
+/* 搜尋框 */
+.search-input {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-family: 'Noto Sans TC', sans-serif;
+  outline: none;
+  width: 150px;
+  transition: border-color .15s;
+}
+.search-input:focus { border-color: var(--accent); }
+.search-input::placeholder { color: var(--text3); }
+/* 清除瀏覽器預設的 X 按鈕樣式（可選） */
+.search-input::-webkit-search-cancel-button { cursor: pointer; }
+
 .filter-tabs { display: flex; gap: 4px; }
 .ftab { background: none; border: 1px solid var(--border); color: var(--text2); border-radius: 5px; padding: 4px 12px; font-size: 12px; cursor: pointer; font-family: 'Noto Sans TC', sans-serif; transition: all .12s; }
 .ftab.active { background: var(--accent); color: #0d0f14; border-color: var(--accent); font-weight: 700; }
@@ -308,6 +386,24 @@ onUnmounted(() => {
 .id-cell { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--accent); }
 .mono { font-family: 'JetBrains Mono', monospace; }
 .comment-cell { color: var(--text2); font-size: 11px; }
+
+/* 排序欄位 */
+.sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: color .12s;
+}
+.sortable:hover { color: var(--accent); }
+.sort-icon {
+  font-size: 10px;
+  opacity: 0.35;
+  margin-left: 3px;
+  transition: opacity .12s;
+}
+.sort-icon.active { opacity: 1; color: var(--accent); }
+
+/* 查無結果 */
+.no-result { text-align: center; padding: 32px 0; color: var(--text3); font-size: 13px; }
 
 .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 11px; }
 .badge-win  { background: #26a69a22; color: #26a69a; }

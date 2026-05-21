@@ -69,7 +69,9 @@
                 <th>長期</th>
                 <th>KD</th>
                 <th>MACD</th>
-                <th>結論</th>
+                <th class="sortable" @click="toggleSort('comment')">
+                  結論 <span class="sort-icon" :class="{ active: sortKey === 'comment' }">{{ sortIcon('comment') }}</span>
+                </th>
               </tr>
             </thead>
             <tbody>

@@ -211,7 +211,22 @@ function toast(msg) {
   toastTimer = setTimeout(() => { toastMsg.value = '' }, 2500)
 }
 
-onMounted(() => { refreshPrices() })
+// 讀取網址參數，讓外部網站（例如 tw-daytrade 的觀察榜）可以直接連過來查看特定股票，
+// 不用使用者自己再手動輸入代號查詢一次。支援 ?code=2330 或舊的 ?stock=2330 兩種寫法
+// （stock 是保留給之後可能的相容性，目前只有 tw-daytrade 那邊會用 code）。
+function applyQueryParamStock() {
+  const params = new URLSearchParams(window.location.search)
+  const codeParam = params.get('code') || params.get('stock')
+  if (codeParam) {
+    searchQuery.value = codeParam
+    doSearch()
+  }
+}
+
+onMounted(() => {
+  refreshPrices()
+  applyQueryParamStock()
+})
 </script>
 
 <style>

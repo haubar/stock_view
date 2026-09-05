@@ -1,21 +1,25 @@
 <template>
   <div class="app">
-    <!-- Page tab -->
     <div class="page-tabs">
       <button class="ptab" :class="{ active: activePage === 'chart' }" @click="activePage = 'chart'">📈 看盤</button>
       <button class="ptab" :class="{ active: activePage === 'validation' }" @click="activePage = 'validation'">🎯 預測驗證</button>
       <button class="ptab" :class="{ active: activePage === 'institution' }" @click="activePage = 'institution'">🏦 三大法人</button>
-
     </div>
 
     <header class="header" v-show="activePage === 'chart'">
-      <div class="logo">台股<span>／</span>看盤</div>
+      <div class="logo">台股<span>／</span>個股分析</div>
       <div class="search-bar">
         <input v-model="searchQuery" placeholder="股票代號或名稱..." maxlength="10" @keydown.enter="doSearch" />
         <button class="btn" @click="doSearch">查詢</button>
       </div>
       <div class="period-tabs">
-        <button v-for="p in periods" :key="p.value" class="tab" :class="{ active: currentPeriod === p.value }" @click="changePeriod(p.value)">{{ p.label }}</button>
+        <button
+          v-for="p in periods"
+          :key="p.value"
+          class="tab"
+          :class="{ active: currentPeriod === p.value }"
+          @click="changePeriod(p.value)"
+        >{{ p.label }}</button>
       </div>
     </header>
 
@@ -27,7 +31,13 @@
         </div>
         <div class="stock-list">
           <div v-if="!watchlist.length" class="empty-hint">查詢後可加入自選</div>
-          <div v-for="s in watchlist" :key="s.id" class="stock-item" :class="{ active: currentStock?.id === s.id }" @click="selectStock(s.id)">
+          <div
+            v-for="s in watchlist"
+            :key="s.id"
+            class="stock-item"
+            :class="{ active: currentStock?.id === s.id }"
+            @click="selectStock(s.id)"
+          >
             <div>
               <div class="stock-item-id">{{ s.id }}</div>
               <div class="stock-item-name">{{ s.name }}</div>
@@ -42,14 +52,16 @@
 
       <div class="content">
         <div class="info-bar">
-          <template v-if="currentStock && lastRow">
+          <template v-if="currentStock && displayRow">
             <div class="info-name">
               <span class="id">{{ currentStock.id }}</span>
               <span class="name">{{ currentStock.name }}</span>
+              <span class="period-chip">{{ currentPeriodLabel }}</span>
             </div>
-            <div class="info-price" :class="diffClass(lastRow.price_diff)">{{ lastRow.close_price?.toFixed(2) ?? '-' }}</div>
-            <div class="info-diff" :class="diffClass(lastRow.price_diff)">
-              {{ (lastRow.price_diff ?? 0) >= 0 ? '▲' : '▼' }} {{ Math.abs(lastRow.price_diff ?? 0).toFixed(2) }} ({{ pctStr }})
+            <div class="info-price" :class="diffClass(displayRow.price_diff)">{{ displayRow.close_price?.toFixed(2) ?? '-' }}</div>
+            <div class="info-diff" :class="diffClass(displayRow.price_diff)">
+              {{ (displayRow.price_diff ?? 0) >= 0 ? '▲' : '▼' }}
+              {{ Math.abs(displayRow.price_diff ?? 0).toFixed(2) }} ({{ pctStr }})
             </div>
             <div class="info-stats">
               <div class="stat" v-for="s in statItems" :key="s.label">
@@ -62,16 +74,29 @@
         </div>
 
         <div class="ma-bar" v-if="currentStock">
-          <span class="ma-label">均線</span>
-          <div v-for="n in [5,10,20,60,120]" :key="n" class="ma-toggle" :class="{ off: !maVisible[n] }" @click="toggleMA(n)">
+          <span class="ma-label">{{ currentPeriodLabel }}均線</span>
+          <div
+            v-for="n in [5,10,20,60,120]"
+            :key="n"
+            class="ma-toggle"
+            :class="{ off: !maVisible[n] }"
+            @click="toggleMA(n)"
+          >
             <div class="ma-dot" :style="{ background: MA_COLORS[n] }"></div>
             <span>MA{{ n }}</span>
+            <b>{{ maValues[n] == null ? '-' : maValues[n].toFixed(2) }}</b>
           </div>
         </div>
 
+        <StockInsightPanel
+          v-if="status === 'loaded'"
+          :data="aggregatedData"
+          :period="currentPeriod"
+        />
+
         <div class="chart-area">
           <template v-if="status === 'idle'">
-            <div class="empty-state"><div class="icon">🕯️</div><p>查詢股票後顯示K線圖</p></div>
+            <div class="empty-state"><div class="icon">🕯️</div><p>查詢股票後顯示 K 線與投資分析資訊</p></div>
           </template>
           <template v-else-if="status === 'loading'">
             <div class="empty-state"><div class="spinner"></div><p>載入中...</p></div>
@@ -87,7 +112,6 @@
       </div>
     </div>
 
-    <!-- 預測驗證頁 -->
     <div class="page-validation" v-show="activePage === 'validation'">
       <ValidationView v-if="activePage === 'validation'" />
     </div>
@@ -104,23 +128,23 @@
 <script setup>
 import { ref, computed, nextTick, onMounted } from 'vue'
 import { fetchStockHistory } from './api/supabase.js'
-import { aggregateData, formatVolume, diffClass } from './utils/chart.js'
+import { aggregateData, calcLatestMA, formatVolume, diffClass } from './utils/chart.js'
 import { useWatchlist } from './composables/useWatchlist.js'
 import { useChart } from './composables/useChart.js'
 import ValidationView from './components/ValidationView.vue'
 import InstitutionView from './components/InstitutionView.vue'
+import StockInsightPanel from './components/StockInsightPanel.vue'
 
-
-const activePage    = ref('chart')
-const searchQuery   = ref('')
-const currentStock  = ref(null)
+const activePage = ref('chart')
+const searchQuery = ref('')
+const currentStock = ref(null)
 const currentPeriod = ref('D')
-const rawData       = ref([])
-const status        = ref('idle')
-const errorMsg      = ref('')
-const toastMsg      = ref('')
-const chartRef      = ref(null)
-const volRef        = ref(null)
+const rawData = ref([])
+const status = ref('idle')
+const errorMsg = ref('')
+const toastMsg = ref('')
+const chartRef = ref(null)
+const volRef = ref(null)
 
 const periods = [
   { label: '日線', value: 'D' },
@@ -131,25 +155,38 @@ const periods = [
 const { watchlist, add, remove, refreshPrices } = useWatchlist()
 const { maVisible, MA_COLORS, initCharts, setData, toggleMA } = useChart()
 
-const lastRow = computed(() => rawData.value[rawData.value.length - 1] ?? null)
+const aggregatedData = computed(() => aggregateData(rawData.value, currentPeriod.value))
+const displayRow = computed(() => aggregatedData.value[aggregatedData.value.length - 1] ?? null)
+const lastDailyRow = computed(() => rawData.value[rawData.value.length - 1] ?? null)
+const currentPeriodLabel = computed(() => periods.find(p => p.value === currentPeriod.value)?.label ?? '日線')
+
+const maValues = computed(() => {
+  const result = {}
+  ;[5, 10, 20, 60, 120].forEach(n => { result[n] = calcLatestMA(aggregatedData.value, n) })
+  return result
+})
 
 const pctStr = computed(() => {
-  if (!lastRow.value) return '-'
-  const base = (lastRow.value.close_price || 0) - (lastRow.value.price_diff || 0)
-  if (!base) return '-'
-  return Math.abs((lastRow.value.price_diff / base) * 100).toFixed(2) + '%'
+  const row = displayRow.value
+  if (!row) return '-'
+  const close = Number(row.close_price) || 0
+  const diff = Number(row.price_diff) || 0
+  const previousClose = close - diff
+  if (!previousClose) return '-'
+  return `${Math.abs((diff / previousClose) * 100).toFixed(2)}%`
 })
 
 const statItems = computed(() => {
-  const r = lastRow.value
+  const r = displayRow.value
   if (!r) return []
+  const periodUnit = currentPeriod.value === 'D' ? '日' : currentPeriod.value === 'W' ? '週' : '月'
   return [
-    { label: '開盤',    value: r.open_price?.toFixed(2) ?? '-', cls: '' },
-    { label: '最高',    value: r.high_price?.toFixed(2) ?? '-', cls: 'up' },
-    { label: '最低',    value: r.low_price?.toFixed(2)  ?? '-', cls: 'down' },
-    { label: '成交量',  value: formatVolume(r.volume),           cls: '' },
-    { label: '本益比',  value: r.pe_ratio ?? '-',                cls: '' },
-    { label: '資料筆數', value: rawData.value.length + ' 日',   cls: '' },
+    { label: '開盤', value: r.open_price?.toFixed(2) ?? '-', cls: '' },
+    { label: '最高', value: r.high_price?.toFixed(2) ?? '-', cls: 'up' },
+    { label: '最低', value: r.low_price?.toFixed(2) ?? '-', cls: 'down' },
+    { label: '成交量', value: formatVolume(r.volume), cls: '' },
+    { label: '本益比', value: lastDailyRow.value?.pe_ratio ?? '-', cls: '' },
+    { label: 'K線筆數', value: aggregatedData.value.length + ' ' + periodUnit, cls: '' },
   ]
 })
 
@@ -181,21 +218,23 @@ async function selectStock(id) {
   await doSearch()
 }
 
-function changePeriod(p) {
+async function changePeriod(p) {
   currentPeriod.value = p
-  if (status.value === 'loaded') renderChart()
+  if (status.value === 'loaded') {
+    await nextTick()
+    renderChart()
+  }
 }
 
 function renderChart() {
   if (!chartRef.value || !volRef.value) return
-  const agg = aggregateData(rawData.value, currentPeriod.value)
   initCharts(chartRef.value, volRef.value)
-  setData(agg)
+  setData(aggregatedData.value)
 }
 
 function addCurrent() {
   if (!currentStock.value) { toast('請先查詢股票'); return }
-  const ok = add(currentStock.value, lastRow.value)
+  const ok = add(currentStock.value, lastDailyRow.value)
   toast(ok ? `✅ ${currentStock.value.id} 已加入自選` : '已在自選清單中')
 }
 
@@ -211,9 +250,6 @@ function toast(msg) {
   toastTimer = setTimeout(() => { toastMsg.value = '' }, 2500)
 }
 
-// 讀取網址參數，讓外部網站（例如 tw-daytrade 的觀察榜）可以直接連過來查看特定股票，
-// 不用使用者自己再手動輸入代號查詢一次。支援 ?code=2330 或舊的 ?stock=2330 兩種寫法
-// （stock 是保留給之後可能的相容性，目前只有 tw-daytrade 那邊會用 code）。
 function applyQueryParamStock() {
   const params = new URLSearchParams(window.location.search)
   const codeParam = params.get('code') || params.get('stock')
@@ -231,7 +267,6 @@ onMounted(() => {
 
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
-
 :root {
   --bg: #0d0f14; --bg2: #13161e; --bg3: #1a1e2a;
   --border: #252836; --accent: #f0b429;
@@ -241,7 +276,6 @@ onMounted(() => {
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body, #app { height: 100%; }
 .app { display: flex; flex-direction: column; height: 100vh; background: var(--bg); color: var(--text); font-family: 'Noto Sans TC', sans-serif; }
-
 .header { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; flex-shrink: 0; }
 .logo { font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 600; color: var(--accent); letter-spacing: 2px; white-space: nowrap; }
 .logo span { color: var(--text2); font-weight: 400; }
@@ -257,7 +291,6 @@ html, body, #app { height: 100%; }
 .tab { background: none; border: 1px solid var(--border); color: var(--text2); border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; font-family: 'Noto Sans TC', sans-serif; transition: all .15s; }
 .tab.active { background: var(--accent); color: #0d0f14; border-color: var(--accent); font-weight: 700; }
 .tab:hover:not(.active) { border-color: var(--accent); color: var(--accent); }
-
 .main { display: flex; flex: 1; overflow: hidden; min-height: 0; }
 .sidebar { width: 210px; background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; }
 .sidebar-header { padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
@@ -274,13 +307,13 @@ html, body, #app { height: 100%; }
 .stock-item-price { font-family: 'JetBrains Mono', monospace; font-size: 12px; }
 .remove-btn { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 10px; padding: 0 2px; }
 .remove-btn:hover { color: var(--red); }
-
 .content { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 .info-bar { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 10px 18px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; flex-shrink: 0; min-height: 56px; }
 .placeholder-hint { display: flex; align-items: center; gap: 8px; color: var(--text3); font-size: 13px; }
 .info-name { display: flex; align-items: baseline; gap: 8px; }
 .info-name .id { font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 600; color: var(--accent); }
 .info-name .name { font-size: 14px; color: var(--text2); }
+.period-chip { border: 1px solid var(--border); color: var(--text3); border-radius: 999px; padding: 1px 7px; font-size: 9px; }
 .info-price { font-family: 'JetBrains Mono', monospace; font-size: 26px; font-weight: 600; }
 .info-diff { font-family: 'JetBrains Mono', monospace; font-size: 13px; }
 .info-stats { display: flex; gap: 18px; margin-left: auto; flex-wrap: wrap; }
@@ -288,7 +321,6 @@ html, body, #app { height: 100%; }
 .stat-label { font-size: 10px; color: var(--text3); letter-spacing: 1px; text-transform: uppercase; }
 .stat-value { font-family: 'JetBrains Mono', monospace; font-size: 13px; margin-top: 2px; }
 .up { color: var(--red); } .down { color: var(--green); } .flat { color: var(--text2); }
-
 .ma-bar { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 6px 18px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
 .ma-label { font-size: 11px; color: var(--text3); letter-spacing: 1px; }
 .ma-toggle { display: flex; align-items: center; gap: 5px; cursor: pointer; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--border); transition: all .12s; user-select: none; }
@@ -296,8 +328,8 @@ html, body, #app { height: 100%; }
 .ma-toggle.off { opacity: .3; }
 .ma-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 .ma-toggle span { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text); }
-
-.chart-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+.ma-toggle b { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text2); font-weight: 400; margin-left: 2px; }
+.chart-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-height: 240px; }
 .chart-inner { flex: 1; min-height: 0; }
 .vol-inner { height: 90px; border-top: 1px solid var(--border); flex-shrink: 0; }
 .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 12px; color: var(--text3); }
@@ -305,20 +337,25 @@ html, body, #app { height: 100%; }
 .empty-state p { font-size: 14px; }
 .spinner { width: 30px; height: 30px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-
 .toast { position: fixed; bottom: 24px; right: 24px; background: var(--bg3); border: 1px solid var(--border); color: var(--text); padding: 10px 18px; border-radius: 8px; font-size: 13px; z-index: 999; pointer-events: none; }
 .toast-enter-active, .toast-leave-active { transition: all .25s; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(10px); }
-
 .page-tabs { display: flex; background: var(--bg); border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .ptab { background: none; border: none; border-bottom: 3px solid transparent; color: var(--text2); padding: 10px 24px; font-size: 14px; cursor: pointer; font-family: 'Noto Sans TC', sans-serif; transition: all .15s; }
 .ptab:hover { color: var(--text); }
 .ptab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
 .page-validation { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
-
+@media (max-width: 900px) {
+  .info-stats { display: none; }
+}
 @media (max-width: 640px) {
   .sidebar { display: none; }
   .period-tabs { margin-left: 0; }
-  .info-stats { display: none; }
+  .header { padding: 9px 10px; }
+  .info-bar { padding: 8px 10px; gap: 10px; }
+  .ma-bar { padding: 6px 10px; gap: 5px; }
+  .ma-toggle { padding: 3px 6px; }
+  .ma-toggle b { display: none; }
+  .ptab { padding: 9px 12px; font-size: 12px; }
 }
 </style>

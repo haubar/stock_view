@@ -13,24 +13,34 @@ const headers = {
  * 自動判斷輸入是股號（純數字）還是股名（文字）
  */
 export async function fetchStockHistory(keyword) {
-  const isId = /^\d+$/.test(keyword.trim())
+  const kw = keyword.trim()
+  const isId = /^\d+$/.test(kw)
 
-  // 股號：精確匹配；股名：用 ilike 模糊搜尋
-  const filter = isId
-    ? `stock_id=eq.${encodeURIComponent(keyword.trim())}`
-    : `stock_name=ilike.*${encodeURIComponent(keyword.trim())}*`
+  // 股號：精確匹配。股名：先找名稱完全相同的；沒有才模糊搜尋，並取名稱最短（最接近）的一檔，
+  // 避免輸入「南亞」卻拿到「南亞科」。
+  const lookup = async (filter, limit) => {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/stock_daily?${filter}&order=trade_date.desc&limit=${limit}&select=stock_id,stock_name`,
+      { headers },
+    )
+    if (!res.ok) throw new Error(`Supabase error: ${res.status}`)
+    return res.json()
+  }
 
-  // 先找出符合的股號（名稱搜尋可能有多筆，取第一筆的 stock_id）
-  const searchUrl =
-    `${SUPABASE_URL}/rest/v1/stock_daily` +
-    `?${filter}` +
-    `&order=trade_date.desc` +
-    `&limit=1` +
-    `&select=stock_id`
-
-  const searchRes = await fetch(searchUrl, { headers })
-  if (!searchRes.ok) throw new Error(`Supabase error: ${searchRes.status}`)
-  const found = await searchRes.json()
+  let found
+  if (isId) {
+    found = await lookup(`stock_id=eq.${encodeURIComponent(kw)}`, 1)
+  } else {
+    found = await lookup(`stock_name=eq.${encodeURIComponent(kw)}`, 1)
+    if (!found.length) {
+      const candidates = await lookup(`stock_name=ilike.*${encodeURIComponent(kw)}*`, 200)
+      const byId = new Map(candidates.map(r => [r.stock_id, r]))
+      found = [...byId.values()].sort((a, b) =>
+        a.stock_name.length - b.stock_name.length ||
+        Number(!a.stock_name.startsWith(kw)) - Number(!b.stock_name.startsWith(kw)) ||
+        a.stock_id.localeCompare(b.stock_id))
+    }
+  }
 
   if (!found || !found.length) return []
 

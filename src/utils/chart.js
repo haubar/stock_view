@@ -3,7 +3,7 @@
  * 週/月漲跌以「前一期收盤」為基準，避免跳空時把開盤價誤當漲跌基準。
  */
 export function aggregateData(data, period) {
-  if (period === 'D') return data
+  if (period === 'D') return normalizeDailyDiff(data)
 
   const groups = {}
   data.forEach(row => {
@@ -113,4 +113,24 @@ export function diffClass(diff) {
   if (diff > 0) return 'up'
   if (diff < 0) return 'down'
   return 'flat'
+}
+
+/**
+ * 資料庫的 price_diff 沒有正負號（跌也存成正數，有時是 null）。
+ * 方向用「今天收盤 vs 前一筆收盤」決定；幅度沿用 price_diff（除權息日以參考價為準），
+ * price_diff 是 null 時直接用兩天收盤相減。
+ */
+export function signedDiff(row, prevRow) {
+  const close = Number(row?.close_price)
+  const prevClose = Number(prevRow?.close_price)
+  const raw = row?.price_diff == null ? null : Math.abs(Number(row.price_diff))
+  if (!Number.isFinite(close) || !Number.isFinite(prevClose) || !prevClose) return raw ?? 0
+  const delta = close - prevClose
+  if (delta === 0) return 0
+  return Math.sign(delta) * (raw ?? Math.abs(delta))
+}
+
+/** 日線（依日期升冪）逐筆修正 price_diff 正負號 */
+export function normalizeDailyDiff(data) {
+  return data.map((row, i) => ({ ...row, price_diff: i > 0 ? signedDiff(row, data[i - 1]) : (row.price_diff ?? 0) }))
 }

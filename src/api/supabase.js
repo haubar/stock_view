@@ -1,3 +1,5 @@
+import { signedDiff } from '../utils/chart.js'
+
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_KEY
 
@@ -62,12 +64,16 @@ export async function fetchLatestPrices(stockIds) {
   if (!res.ok) throw new Error(`Supabase error: ${res.status}`)
   const all = await res.json()
 
-  // 每支股票只取最新一筆
+  // 每支股票取最新兩筆，用前一天收盤修正 price_diff 的正負號（資料庫存的是絕對值）
   const map = {}
   all.forEach(r => {
-    if (!map[r.stock_id]) map[r.stock_id] = r
+    const m = map[r.stock_id] || (map[r.stock_id] = [])
+    if (m.length < 2) m.push(r)
   })
-  return Object.values(map)
+  return Object.values(map).map(([latest, prev]) => ({
+    ...latest,
+    price_diff: prev ? signedDiff(latest, prev) : latest.price_diff,
+  }))
 }
 
 

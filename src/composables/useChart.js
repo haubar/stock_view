@@ -1,5 +1,5 @@
 import { ref, onUnmounted } from 'vue'
-import { createChart, CrosshairMode, CandlestickSeries, LineSeries, HistogramSeries } from 'lightweight-charts'
+import { createChart, createSeriesMarkers, CrosshairMode, CandlestickSeries, LineSeries, HistogramSeries, LineStyle } from 'lightweight-charts'
 import { calcMA } from '../utils/chart.js'
 
 const MA_COLORS = {
@@ -18,6 +18,8 @@ export function useChart() {
   const maSeries   = {}
   const maVisible  = ref({ 5: true, 10: true, 20: true, 60: true, 120: true })
   let roChart = null, roVol = null
+  let markers = null
+  let priceLines = []
 
   function initCharts(chartEl, volEl) {
     destroyCharts()
@@ -110,6 +112,28 @@ export function useChart() {
     volChart.timeScale().fitContent()
   }
 
+  /**
+   * 隔日沖訊號疊圖：訊號日與 T+1 標記（只在日線）、進場區間與停損水平線。
+   * overlay = { signalDate, nextDate, lines: [{ price, title, color, dashed }] }；傳 null 清除。
+   */
+  function setNextday(overlay, { daily = true } = {}) {
+    if (!candleSeries) return
+    priceLines.forEach((l) => candleSeries.removePriceLine(l))
+    priceLines = []
+    if (!markers) markers = createSeriesMarkers(candleSeries, [])
+    if (!overlay) { markers.setMarkers([]); return }
+    const list = []
+    if (daily && overlay.signalDate) list.push({ time: overlay.signalDate, position: 'belowBar', color: '#f0b429', shape: 'arrowUp', text: '訊號' })
+    if (daily && overlay.nextDate) list.push({ time: overlay.nextDate, position: 'aboveBar', color: '#7ec8e3', shape: 'arrowDown', text: 'T+1' })
+    markers.setMarkers(list)
+    for (const l of overlay.lines ?? []) {
+      priceLines.push(candleSeries.createPriceLine({
+        price: l.price, color: l.color, lineWidth: 1,
+        lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: l.title,
+      }))
+    }
+  }
+
   function toggleMA(n) {
     maVisible.value[n] = !maVisible.value[n]
     if (maSeries[n]) maSeries[n].applyOptions({ visible: maVisible.value[n] })
@@ -118,6 +142,8 @@ export function useChart() {
   function destroyCharts() {
     roChart?.disconnect()
     roVol?.disconnect()
+    markers = null
+    priceLines = []
     if (chart)    { chart.remove();    chart = null }
     if (volChart) { volChart.remove(); volChart = null }
     Object.keys(maSeries).forEach(k => delete maSeries[k])
@@ -125,5 +151,5 @@ export function useChart() {
 
   onUnmounted(destroyCharts)
 
-  return { maVisible, MA_COLORS, initCharts, setData, toggleMA, destroyCharts }
+  return { maVisible, MA_COLORS, initCharts, setData, setNextday, toggleMA, destroyCharts }
 }

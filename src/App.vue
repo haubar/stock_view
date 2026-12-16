@@ -88,6 +88,30 @@
           </div>
         </div>
 
+        <!-- 從 tw-daytrade 隔日沖卡片連過來：顯示當時的訊號與隔天實際怎麼走 -->
+        <div class="nd-bar" v-if="ndActive">
+          <div class="nd-head">
+            <span class="nd-tag">隔日沖訊號</span>
+            <span>{{ nd.date }} 收盤後產生 · <b :class="nd.side === 'long' ? 'up' : 'down'">{{ nd.side === 'long' ? '做多' : '放空' }}</b></span>
+            <span v-if="nd.lo != null && nd.hi != null" class="nd-dim">T+1 開盤進場區間 {{ fmt(nd.lo) }}–{{ fmt(nd.hi) }}</span>
+            <span v-if="nd.stopPct != null" class="nd-dim">停損：從進場價虧 {{ nd.stopPct }}%</span>
+            <button class="remove-btn nd-close" title="關閉隔日沖標示" @click="closeNextday">✕</button>
+          </div>
+          <div class="nd-result">
+            <template v-if="!ndOutcome?.nextRow">T+1 還沒有資料（隔天收盤後才會更新）。</template>
+            <template v-else-if="ndJudge">
+              T+1（{{ ndOutcome.nextRow.trade_date }}）開盤 <b>{{ fmt(ndOutcome.open) }}</b>
+              <template v-if="ndJudge.inRange === true"><span class="nd-ok">在進場區間內</span></template>
+              <template v-else-if="ndJudge.inRange === false"><span class="nd-dim">不在進場區間（照規則不進場）</span></template>
+              ；收盤 <b>{{ fmt(ndOutcome.close) }}</b>，開盤進場到收盤
+              <b :class="ndJudge.o2cPct > 0 ? 'up' : ndJudge.o2cPct < 0 ? 'down' : 'flat'">{{ ndJudge.o2cPct > 0 ? '賺' : ndJudge.o2cPct < 0 ? '賠' : '打平' }} {{ Math.abs(ndJudge.o2cPct).toFixed(2) }}%</b>
+              <template v-if="ndJudge.stopped">，但盤中碰到停損價 {{ fmt(ndJudge.stopPrice) }}</template>。
+              <span class="nd-dim">（只用日線估算、未扣成本；正式結果看隔日沖的驗證報表）</span>
+            </template>
+            <template v-else>T+1 資料不完整。</template>
+          </div>
+        </div>
+
         <StockInsightPanel
           v-if="status === 'loaded'"
           :data="aggregatedData"
@@ -131,6 +155,7 @@ import { fetchStockHistory } from './api/supabase.js'
 import { aggregateData, calcLatestMA, formatVolume, diffClass } from './utils/chart.js'
 import { useWatchlist } from './composables/useWatchlist.js'
 import { useChart } from './composables/useChart.js'
+import { judgeNextday, nextdayOutcome, parseNextdayParams } from './utils/nextday.js'
 import ValidationView from './components/ValidationView.vue'
 import InstitutionView from './components/InstitutionView.vue'
 import StockInsightPanel from './components/StockInsightPanel.vue'
@@ -153,7 +178,29 @@ const periods = [
 ]
 
 const { watchlist, add, remove, refreshPrices } = useWatchlist()
-const { maVisible, MA_COLORS, initCharts, setData, toggleMA } = useChart()
+const { maVisible, MA_COLORS, initCharts, setData, setNextday, toggleMA } = useChart()
+
+// 隔日沖訊號（網址帶 nd、side 等參數時）；只套用在網址指定的那檔股票
+const nd = ref(null)
+const ndCode = ref(null)
+const ndActive = computed(() => !!nd.value && status.value === 'loaded' && currentStock.value?.id === ndCode.value)
+const ndOutcome = computed(() => (ndActive.value ? nextdayOutcome(rawData.value, nd.value.date) : null))
+const ndJudge = computed(() => (ndActive.value ? judgeNextday(nd.value, ndOutcome.value) : null))
+const fmt = (v) => (v == null ? '-' : Number(v).toFixed(2))
+
+function ndOverlay() {
+  if (!ndActive.value) return null
+  const lines = []
+  if (nd.value.lo != null) lines.push({ price: nd.value.lo, title: '進場下緣', color: '#8b90a0', dashed: true })
+  if (nd.value.hi != null) lines.push({ price: nd.value.hi, title: '進場上緣', color: '#8b90a0', dashed: true })
+  if (ndJudge.value?.stopPrice != null) lines.push({ price: ndJudge.value.stopPrice, title: '停損', color: '#fb923c', dashed: false })
+  return { signalDate: ndOutcome.value?.signalRow?.trade_date ?? null, nextDate: ndOutcome.value?.nextRow?.trade_date ?? null, lines }
+}
+
+function closeNextday() {
+  nd.value = null
+  setNextday(null)
+}
 
 const aggregatedData = computed(() => aggregateData(rawData.value, currentPeriod.value))
 const displayRow = computed(() => aggregatedData.value[aggregatedData.value.length - 1] ?? null)
@@ -230,6 +277,7 @@ function renderChart() {
   if (!chartRef.value || !volRef.value) return
   initCharts(chartRef.value, volRef.value)
   setData(aggregatedData.value)
+  setNextday(ndOverlay(), { daily: currentPeriod.value === 'D' })
 }
 
 function addCurrent() {
@@ -254,6 +302,8 @@ function applyQueryParamStock() {
   const params = new URLSearchParams(window.location.search)
   const codeParam = params.get('code') || params.get('stock')
   if (codeParam) {
+    nd.value = parseNextdayParams(window.location.search)
+    ndCode.value = codeParam.trim()
     searchQuery.value = codeParam
     doSearch()
   }
@@ -344,6 +394,14 @@ html, body, #app { height: 100%; }
 .ptab { background: none; border: none; border-bottom: 3px solid transparent; color: var(--text2); padding: 10px 24px; font-size: 14px; cursor: pointer; font-family: 'Noto Sans TC', sans-serif; transition: all .15s; }
 .ptab:hover { color: var(--text); }
 .ptab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
+.nd-bar { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 8px 18px; font-size: 13px; flex-shrink: 0; }
+.nd-head { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
+.nd-tag { background: var(--accent); color: #0d0f14; border-radius: 4px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
+.nd-dim { color: var(--text2); }
+.nd-ok { color: var(--accent); margin-left: 4px; }
+.nd-close { margin-left: auto; font-size: 12px; }
+.nd-result { margin-top: 4px; line-height: 1.6; }
+.nd-result b { font-family: 'JetBrains Mono', monospace; }
 .page-validation { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 @media (max-width: 900px) {
   .info-stats { display: none; }
@@ -356,6 +414,7 @@ html, body, #app { height: 100%; }
   .ma-bar { padding: 6px 10px; gap: 5px; }
   .ma-toggle { padding: 3px 6px; }
   .ma-toggle b { display: none; }
+  .nd-bar { padding: 8px 10px; font-size: 12px; }
   .ptab { padding: 9px 12px; font-size: 12px; }
 }
 </style>

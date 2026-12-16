@@ -138,8 +138,8 @@ function formatPct(value) {
 .insight-grid { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 8px; }
 .insight-card { min-width: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; }
 .card-title { font-size: 10px; color: var(--text3); letter-spacing: 1px; margin-bottom: 6px; }
-.ma-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; }
-.ma-value-row { display: grid; grid-template-columns: 42px 1fr auto; gap: 5px; align-items: center; font-family: 'JetBrains Mono', monospace; font-size: 10px; }
+.ma-values { display: grid; grid-template-columns: 1fr; gap: 3px; }
+.ma-value-row { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; }
 .ma-name { color: var(--text2); }
 .ma-number { color: var(--text); text-align: right; }
 .ma-distance { min-width: 48px; text-align: right; }

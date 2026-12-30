@@ -4,6 +4,10 @@
       <button class="ptab" :class="{ active: activePage === 'chart' }" @click="activePage = 'chart'">📈 看盤</button>
       <button class="ptab" :class="{ active: activePage === 'validation' }" @click="activePage = 'validation'">🎯 預測驗證</button>
       <button class="ptab" :class="{ active: activePage === 'institution' }" @click="activePage = 'institution'">🏦 三大法人</button>
+      <nav class="site-nav" aria-label="台股工具">
+        <span class="site-nav-label">台股工具：</span>
+        <a v-for="l in SITE_LINKS" :key="l.href" class="site-link" :href="l.href">{{ l.label }}</a>
+      </nav>
     </div>
 
     <header class="header" v-show="activePage === 'chart'">
@@ -95,6 +99,7 @@
             <span>{{ nd.date }} 收盤後產生 · <b :class="nd.side === 'long' ? 'up' : 'down'">{{ nd.side === 'long' ? '做多' : '放空' }}</b></span>
             <span v-if="nd.lo != null && nd.hi != null" class="nd-dim">T+1 開盤進場區間 {{ fmt(nd.lo) }}–{{ fmt(nd.hi) }}</span>
             <span v-if="nd.stopPct != null" class="nd-dim">停損：從進場價虧 {{ nd.stopPct }}%</span>
+            <a class="nd-link" :href="nextdayCardUrl(ndCode)">回隔日沖卡片 →</a>
             <button class="remove-btn nd-close" title="關閉隔日沖標示" @click="closeNextday">✕</button>
           </div>
           <div class="nd-result">
@@ -156,6 +161,7 @@ import { aggregateData, calcLatestMA, formatVolume, diffClass } from './utils/ch
 import { useWatchlist } from './composables/useWatchlist.js'
 import { useChart } from './composables/useChart.js'
 import { judgeNextday, nextdayOutcome, parseNextdayParams } from './utils/nextday.js'
+import { SITE_LINKS, nextdayCardUrl } from './utils/sites.js'
 import ValidationView from './components/ValidationView.vue'
 import InstitutionView from './components/InstitutionView.vue'
 import StockInsightPanel from './components/StockInsightPanel.vue'
@@ -390,7 +396,12 @@ html, body, #app { height: 100%; }
 .toast { position: fixed; bottom: 24px; right: 24px; background: var(--bg3); border: 1px solid var(--border); color: var(--text); padding: 10px 18px; border-radius: 8px; font-size: 13px; z-index: 999; pointer-events: none; }
 .toast-enter-active, .toast-leave-active { transition: all .25s; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(10px); }
-.page-tabs { display: flex; background: var(--bg); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.page-tabs { display: flex; flex-wrap: wrap; align-items: stretch; background: var(--bg); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.site-nav { margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 0 12px; border-left: 1px solid var(--border); }
+.site-nav-label { color: var(--text3); font-size: 12px; margin-right: 4px; }
+.site-link { color: var(--text2); text-decoration: none; font-size: 13px; padding: 4px 8px; border-radius: 4px; font-family: 'Noto Sans TC', sans-serif; transition: all .15s; }
+.site-link::after { content: ' ↗'; font-size: 10px; opacity: .6; }
+.site-link:hover { color: var(--accent); background: var(--bg2); text-decoration: underline; }
 .ptab { background: none; border: none; border-bottom: 3px solid transparent; color: var(--text2); padding: 10px 24px; font-size: 14px; cursor: pointer; font-family: 'Noto Sans TC', sans-serif; transition: all .15s; }
 .ptab:hover { color: var(--text); }
 .ptab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
@@ -399,7 +410,9 @@ html, body, #app { height: 100%; }
 .nd-tag { background: var(--accent); color: #0d0f14; border-radius: 4px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
 .nd-dim { color: var(--text2); }
 .nd-ok { color: var(--accent); margin-left: 4px; }
-.nd-close { margin-left: auto; font-size: 12px; }
+.nd-link { margin-left: auto; color: var(--accent); text-decoration: none; font-size: 12px; white-space: nowrap; }
+.nd-link:hover { text-decoration: underline; }
+.nd-close { font-size: 12px; }
 .nd-result { margin-top: 4px; line-height: 1.6; }
 .nd-result b { font-family: 'JetBrains Mono', monospace; }
 .page-validation { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
@@ -416,5 +429,8 @@ html, body, #app { height: 100%; }
   .ma-toggle b { display: none; }
   .nd-bar { padding: 8px 10px; font-size: 12px; }
   .ptab { padding: 9px 12px; font-size: 12px; }
+  .site-nav { flex-basis: 100%; margin-left: 0; border-left: none; border-top: 1px solid var(--border); padding: 3px 8px; }
+  .site-nav-label { font-size: 11px; }
+  .site-link { font-size: 12px; padding: 3px 7px; }
 }
 </style>

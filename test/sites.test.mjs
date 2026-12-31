@@ -26,3 +26,8 @@ test('nextdayCardUrl：沒代號就只開清單，可換 base', () => {
   assert.equal(nextdayCardUrl(''), 'https://tw-daytrade.netlify.app/nextday.html')
   assert.equal(nextdayCardUrl('2330', 'http://localhost:8888'), 'http://localhost:8888/nextday.html#nd-card-2330')
 })
+
+test('CURRENT_SITE：導覽裡標成目前頁的 K 線圖表', async () => {
+  const { CURRENT_SITE } = await import('../src/utils/sites.js')
+  assert.equal(CURRENT_SITE.label, 'K 線圖表')
+})

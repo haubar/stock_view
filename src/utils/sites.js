@@ -8,6 +8,9 @@ export const SITE_LINKS = [
   { label: '飆股賭場', href: `${TW_DAYTRADE_BASE_URL}/surge.html` },
 ]
 
+// 這個站自己（導覽裡標成目前頁，不是連結）
+export const CURRENT_SITE = { label: 'K 線圖表' }
+
 // 隔日沖頁讀 #nd-card-代號 會捲到那張卡片；卡片不在當天清單時就只是打開清單
 export function nextdayCardUrl(code, base = TW_DAYTRADE_BASE_URL) {
   const page = `${base}/nextday.html`

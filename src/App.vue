@@ -4,10 +4,7 @@
       <button class="ptab" :class="{ active: activePage === 'chart' }" @click="activePage = 'chart'">📈 看盤</button>
       <button class="ptab" :class="{ active: activePage === 'validation' }" @click="activePage = 'validation'">🎯 預測驗證</button>
       <button class="ptab" :class="{ active: activePage === 'institution' }" @click="activePage = 'institution'">🏦 三大法人</button>
-      <nav class="site-nav" aria-label="台股工具">
-        <span class="site-nav-label">台股工具：</span>
-        <a v-for="l in SITE_LINKS" :key="l.href" class="site-link" :href="l.href">{{ l.label }}</a>
-      </nav>
+      <SiteNav class="site-nav-wrap" />
     </div>
 
     <header class="header" v-show="activePage === 'chart'">
@@ -161,7 +158,8 @@ import { aggregateData, calcLatestMA, formatVolume, diffClass } from './utils/ch
 import { useWatchlist } from './composables/useWatchlist.js'
 import { useChart } from './composables/useChart.js'
 import { judgeNextday, nextdayOutcome, parseNextdayParams } from './utils/nextday.js'
-import { SITE_LINKS, nextdayCardUrl } from './utils/sites.js'
+import SiteNav from './components/SiteNav.vue'
+import { nextdayCardUrl } from './utils/sites.js'
 import ValidationView from './components/ValidationView.vue'
 import InstitutionView from './components/InstitutionView.vue'
 import StockInsightPanel from './components/StockInsightPanel.vue'
@@ -397,11 +395,7 @@ html, body, #app { height: 100%; }
 .toast-enter-active, .toast-leave-active { transition: all .25s; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(10px); }
 .page-tabs { display: flex; flex-wrap: wrap; align-items: stretch; background: var(--bg); border-bottom: 1px solid var(--border); flex-shrink: 0; }
-.site-nav { margin-left: auto; display: flex; align-items: center; gap: 2px; padding: 0 12px; border-left: 1px solid var(--border); }
-.site-nav-label { color: var(--text3); font-size: 12px; margin-right: 4px; }
-.site-link { color: var(--text2); text-decoration: none; font-size: 13px; padding: 4px 8px; border-radius: 4px; font-family: 'Noto Sans TC', sans-serif; transition: all .15s; }
-.site-link::after { content: ' ↗'; font-size: 10px; opacity: .6; }
-.site-link:hover { color: var(--accent); background: var(--bg2); text-decoration: underline; }
+.site-nav-wrap { margin-left: auto; display: flex; align-items: center; padding: 4px 12px; min-width: 0; }
 .ptab { background: none; border: none; border-bottom: 3px solid transparent; color: var(--text2); padding: 10px 24px; font-size: 14px; cursor: pointer; font-family: 'Noto Sans TC', sans-serif; transition: all .15s; }
 .ptab:hover { color: var(--text); }
 .ptab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
@@ -429,8 +423,6 @@ html, body, #app { height: 100%; }
   .ma-toggle b { display: none; }
   .nd-bar { padding: 8px 10px; font-size: 12px; }
   .ptab { padding: 9px 12px; font-size: 12px; }
-  .site-nav { flex-basis: 100%; margin-left: 0; border-left: none; border-top: 1px solid var(--border); padding: 3px 8px; }
-  .site-nav-label { font-size: 11px; }
-  .site-link { font-size: 12px; padding: 3px 7px; }
+  .site-nav-wrap { flex-basis: 100%; margin-left: 0; border-top: 1px solid var(--border); padding: 5px 8px; }
 }
 </style>

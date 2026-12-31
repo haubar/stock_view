@@ -458,7 +458,7 @@ Volume = 當月成交量加總
 
 ## 與 tw-daytrade 互相連結
 
-Stock View 與 [tw-daytrade](https://tw-daytrade.netlify.app)（首頁、隔日沖、驗證中心）互相連結：頁面最上方分頁列右側的「台股工具」可直接切到 tw-daytrade 各頁；從隔日沖卡片帶 `nd`、`side` 等參數連過來時，訊號框裡的「回隔日沖卡片 →」會回到該檔卡片（`nextday.html#nd-card-代號`）。網址集中在 `src/utils/sites.js`。
+Stock View 與 [tw-daytrade](https://tw-daytrade.netlify.app)（首頁、隔日沖、驗證中心、飆股）互相連結：頁面最上方分頁列右側的「台股工具」可直接切到 tw-daytrade 各頁；從隔日沖卡片帶 `nd`、`side` 等參數連過來時，訊號框裡的「回隔日沖卡片 →」會回到該檔卡片（`nextday.html#nd-card-代號`）。網址集中在 `src/utils/sites.js`。
 
 例如：
 

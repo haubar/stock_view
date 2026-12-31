@@ -6,7 +6,7 @@ test('TW_DAYTRADE_BASE_URL 不帶結尾斜線', () => {
   assert.equal(TW_DAYTRADE_BASE_URL, 'https://tw-daytrade.netlify.app')
 })
 
-test('SITE_LINKS：首頁、隔日沖、驗證中心、飆股', () => {
+test('SITE_LINKS：首頁、隔日沖、驗證中心、飆股賭場', () => {
   assert.deepEqual(SITE_LINKS.map((l) => l.href), [
     'https://tw-daytrade.netlify.app/',
     'https://tw-daytrade.netlify.app/nextday.html',
